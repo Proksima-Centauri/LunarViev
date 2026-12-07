@@ -13,6 +13,8 @@ from globe import (LUNAR_TEXTURE_HEIGHT, LUNAR_TEXTURE_POLE_PADDING,
 _TEXTURE_DIR = Path(__file__).resolve().parent / 'data' / 'moon' / 'texture'
 _SOURCE = _TEXTURE_DIR / 'lunar_global_2025.tif'
 _OPTIMIZED = _TEXTURE_DIR / 'lunar_global_2025_gpu.jpg'
+_BUNDLED = (Path(__file__).resolve().parent / 'assets' / 'moon'
+            / 'lunar_global_2025_gpu.jpg')
 _WIDTH, _HEIGHT = LUNAR_TEXTURE_WIDTH, LUNAR_TEXTURE_HEIGHT
 _DATA_HEIGHT = _HEIGHT - 2 * LUNAR_TEXTURE_POLE_PADDING
 
@@ -22,6 +24,8 @@ def _prepare_optimized_texture():
         if not _SOURCE.is_file() or _OPTIMIZED.stat().st_mtime_ns >= _SOURCE.stat().st_mtime_ns:
             return _OPTIMIZED
     if not _SOURCE.is_file():
+        if _BUNDLED.is_file():
+            return _BUNDLED
         raise FileNotFoundError(f'Lunar color texture not found: {_SOURCE}')
 
     import numpy as np

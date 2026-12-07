@@ -1,5 +1,15 @@
 # Third-party notices
 
+## Lunar color texture
+
+`assets/moon/lunar_global_2025_gpu.jpg` is the optimized 16K JPEG version of
+the NASA lunar global color map used by the globe view. NASA's
+[Images and Media Usage Guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+say NASA imagery generally is not subject to copyright in the United States,
+subject to those guidelines and any third-party rights identified for specific
+content. NASA should be credited as the source, and use must not imply NASA
+endorsement. This notice is not a blanket rights grant or legal advice.
+
 ## Python dependencies
 
 The direct dependencies declared in `requirements.txt` are separate works and
