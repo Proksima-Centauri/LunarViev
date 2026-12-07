@@ -26,6 +26,7 @@ zapisuje się automatycznie w `~/.config/moon_viewer/ship.json` (albo
 `$XDG_CONFIG_HOME/moon_viewer/ship.json`) i jest używany w trybie SpaceShip.
 Wszystkie elementy statku są generowane proceduralnie; repozytorium nie zawiera
 modeli NASA.
+Domyślny statek zajmuje około 10% wysokości kadru przy chase camera 1280×800.
 Widok globusa korzysta z dołączonej zoptymalizowanej tekstury kolorów Księżyca;
 jej źródło i warunki użycia opisano w [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 

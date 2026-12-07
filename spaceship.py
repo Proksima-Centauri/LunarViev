@@ -25,8 +25,10 @@ NEAR = 0.01
 GROUND_CLEARANCE = 0.01   # km; keep the camera just above the sampled terrain
 SUN_LIGHT_INTENSITY = 0.84
 FILL_LIGHT_INTENSITY = 0.16
-CHASE_DISTANCE = 0.08
-CHASE_HEIGHT = 0.02
+CHASE_DISTANCE = 0.02343
+CHASE_HEIGHT = 0.00586
+
+
 def _ship_transform(position, right, view_up, forward, center, part_position):
     """Transform the model's local axes and units into the lunar world."""
     matrix = vtkMatrix4x4()

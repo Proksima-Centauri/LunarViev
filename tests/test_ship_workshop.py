@@ -66,6 +66,34 @@ class ShipWorkshopTests(unittest.TestCase):
         for action, _position, direction in rcs_nozzles:
             np.testing.assert_array_equal(direction, RCS_DIRECTIONS[action])
 
+    def test_default_ship_is_ten_percent_of_chase_camera_view_height(self):
+        import pyvista as pv
+        from spaceship import CHASE_DISTANCE, CHASE_HEIGHT, NEAR
+
+        parts, center, _, _ = build_ship(DEFAULT_SHIP_DESIGN)
+        plotter = pv.Plotter(off_screen=True, window_size=(1280, 800))
+        camera = plotter.camera
+        camera.SetPosition(-CHASE_DISTANCE, 0.0, CHASE_HEIGHT)
+        camera.SetFocalPoint(0.0, 0.0, 0.0)
+        camera.SetViewUp(0.0, 0.0, 1.0)
+        camera.SetViewAngle(75.0)
+        camera.SetClippingRange(NEAR, 100000.0)
+        plotter.render()
+
+        points = np.vstack([
+            (mesh.points + np.asarray(position) - center) * 0.001
+            for mesh, position, _color in parts
+        ])
+        projected = []
+        for point in points:
+            plotter.renderer.SetWorldPoint(*point, 1.0)
+            plotter.renderer.WorldToDisplay()
+            projected.append(plotter.renderer.GetDisplayPoint()[1])
+        plotter.close()
+
+        height_fraction = (max(projected) - min(projected)) / 800
+        self.assertAlmostEqual(height_fraction, 0.10, delta=0.005)
+
     def test_design_validation_rejects_nonfinite_positions_and_missing_engines(self):
         bad_position = {
             'version': 1,
