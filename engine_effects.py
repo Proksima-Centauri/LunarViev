@@ -40,7 +40,7 @@ class EngineProfile:
     layers: tuple
 
 
-SHUTTLE_MAIN = EngineProfile(
+MAIN_ENGINE_PROFILE = EngineProfile(
     length=0.034,
     radius=0.0044,
     nozzle_radius=0.00055,
@@ -81,20 +81,6 @@ RCS_HYPERGOLIC = EngineProfile(
         PlumeLayer(250, (255, 232, 175), (255, 162, 77)),
     ),
 )
-
-_RCS_NOZZLES = (
-    ('reverse', (762.0, -12.5, -62.0), (1.0, 0.0, 0.0)),
-    ('reverse', (762.0, 12.5, -62.0), (1.0, 0.0, 0.0)),
-    ('left', (650.0, -62.9, -94.2), (0.0, -1.0, 0.0)),
-    ('left', (-613.0, -110.0, -109.8), (0.0, -1.0, 0.0)),
-    ('right', (650.0, 63.0, -94.2), (0.0, 1.0, 0.0)),
-    ('right', (-613.0, 110.0, -109.8), (0.0, 1.0, 0.0)),
-    ('up', (600.1, -53.5, -111.8), (0.0, 0.0, -1.0)),
-    ('up', (-545.7, 80.0, -121.7), (0.0, 0.0, -1.0)),
-    ('down', (650.0, -35.5, 6.2), (0.0, 0.0, 1.0)),
-    ('down', (-507.0, -87.4, 139.9), (0.0, 0.0, 1.0)),
-)
-
 
 @dataclass
 class _Emitter:
@@ -138,7 +124,8 @@ def _packed_cells(rows):
 class EngineEffects:
     """Update fixed 3D plume surfaces and a pooled particle glyph buffer."""
 
-    def __init__(self, plotter, ship_center, ship_scale, main_nozzles):
+    def __init__(self, plotter, ship_center, ship_scale, main_nozzles,
+                 rcs_nozzles=()):
         self._renderer = plotter.renderer
         self._ship_center = np.asarray(ship_center, dtype=np.float64)
         self._ship_scale = float(ship_scale)
@@ -156,8 +143,8 @@ class EngineEffects:
             basis_u, basis_v = self._local_basis(direction)
             self._emitters.append(_Emitter(
                 f'main-{index}', 'main', tuple(nozzle),
-                direction, basis_u, basis_v, SHUTTLE_MAIN, main_capacity))
-        for index, (action, nozzle, direction) in enumerate(_RCS_NOZZLES):
+                direction, basis_u, basis_v, MAIN_ENGINE_PROFILE, main_capacity))
+        for index, (action, nozzle, direction) in enumerate(rcs_nozzles):
             direction = np.asarray(direction, dtype=np.float64)
             basis_u, basis_v = self._local_basis(direction)
             self._emitters.append(_Emitter(
@@ -165,7 +152,7 @@ class EngineEffects:
                 direction, basis_u, basis_v, RCS_HYPERGOLIC, rcs_capacity))
 
         self._volume_properties = {
-            'main': self._make_volume_property(SHUTTLE_MAIN),
+            'main': self._make_volume_property(MAIN_ENGINE_PROFILE),
             'rcs': self._make_volume_property(RCS_HYPERGOLIC),
         }
         self._build_volume_plumes()

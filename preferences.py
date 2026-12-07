@@ -134,7 +134,10 @@ def choose_start(settings):
     with _raw_input() as read_key:
         selected = 0
         while True:
-            options = (tr('menu_open'), tr('menu_spawn'), tr('menu_settings'))
+            options = (
+                tr('menu_open'), tr('menu_spawn'), tr('menu_workshop'),
+                tr('menu_settings'),
+            )
             _draw(tr('menu_title'), tr('menu_hint'), options, selected)
             key = read_key()
             if key == 'up':
@@ -151,9 +154,14 @@ def choose_start(settings):
                 if selected == 1:
                     _clear()
                     return 'spaceship'
-                _edit_settings(settings, read_key)
-                save_settings(settings)
-                set_language(settings['language'])
+                if selected == 2:
+                    from ship_workshop import open_workshop
+
+                    open_workshop()
+                else:
+                    _edit_settings(settings, read_key)
+                    save_settings(settings)
+                    set_language(settings['language'])
 
 
 def _edit_settings(settings, read_key):

@@ -1,6 +1,7 @@
 # Lunar Viewer
 
-Wizualizator Księżyca w PyVista/VTK z trybem lotu statkiem kosmicznym.
+Wizualizator Księżyca w PyVista/VTK z lotem statkiem kosmicznym i warsztatem
+do budowania własnych statków.
 
 ## Uruchomienie
 
@@ -12,21 +13,22 @@ są przechowywane w tym repozytorium. Po zainstalowaniu zależności uruchom:
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python main.py \
-  --mode spaceship \
   --data /path/to/SLDEM2015 \
   --lola-north /path/to/LDEM_60N_60MPP_ADJ.TIF \
   --lola-south /path/to/LDEM_60S_60MPP_ADJ.TIF \
   --stars /path/to/hyg_v41.csv
 ```
 
-W repozytorium znajduje się wyłącznie model Space Shuttle (D) wymagany przez
-tryb SpaceShip. Jego źródło i warunki użycia opisano w
-[`assets/spaceships/nasa-models/LICENSES.md`](assets/spaceships/nasa-models/LICENSES.md).
+W menu startowym wybierz **Workshop**, aby otworzyć edytor 3D. Przeciągaj
+podzespoły z przybornika do sceny i przesuwaj je myszą. Zaznaczony silnik
+manewrowy zmienia kierunek klawiszem `T`; `Delete` usuwa część. Projekt statku
+zapisuje się automatycznie w `~/.config/moon_viewer/ship.json` (albo
+`$XDG_CONFIG_HOME/moon_viewer/ship.json`) i jest używany w trybie SpaceShip.
+Wszystkie elementy statku są generowane proceduralnie; repozytorium nie zawiera
+modeli NASA.
 
 ## Licencje
 
-Licencja MIT w pliku [`LICENSE`](LICENSE) dotyczy oryginalnego kodu projektu.
-Nie obejmuje zewnętrznego modelu ani pakietów Pythona; zobacz
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Zewnętrzne dane terenu i
-katalog gwiazd nie są dołączone; użytkownik odpowiada za ich źródło i warunki
-użycia.
+Licencja MIT w pliku [`LICENSE`](LICENSE) dotyczy kodu projektu.
+Zależności Pythona i niebundlowane dane zewnętrzne są opisane w
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

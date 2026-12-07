@@ -1,10 +1,4 @@
 """Swobodny lot nad terenem SLDEM2015 i polarnymi modelami LOLA."""
-import json
-from pathlib import Path
-import struct
-import tempfile
-
-import meshoptimizer
 import numpy as np
 import pyvista as pv
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
@@ -15,6 +9,7 @@ from engine_effects import EngineEffects
 from globe import R_MOON
 from i18n import tr
 from sldem import NATIVE_PPD, load_dem_region
+from ship_workshop import SHIP_SCALE, build_ship, load_ship_design
 from shadows import setup_solar_lighting
 from stars import add_stars
 from terrain import (height_at_sources, local_frame, surface_patch, to_xyz,
@@ -30,161 +25,9 @@ NEAR = 0.01
 GROUND_CLEARANCE = 0.01   # km; keep the camera just above the sampled terrain
 SUN_LIGHT_INTENSITY = 0.84
 FILL_LIGHT_INTENSITY = 0.16
-SHIP_MODEL = (Path(__file__).resolve().parent /
-              'assets/spaceships/nasa-models/objects/space-shuttle-d/'
-              'space-shuttle-d.glb')
-SHIP_SCALE = 0.0000254  # Model NASA jest w calach; scena używa kilometrów.
 CHASE_DISTANCE = 0.08
 CHASE_HEIGHT = 0.02
-ENGINE_NOZZLES = (
-    (-516.7, -94.0, 74.5),
-    (-515.0, -2.7, -11.8),
-    (-516.7, 92.9, 74.5),
-)
-
-
-def _load_ship_model():
-    """Decode and load the full NASA Space Shuttle (D) GLB."""
-    data = SHIP_MODEL.read_bytes()
-    magic, version, total_length = struct.unpack_from('<III', data)
-    if magic != 0x46546C67 or version != 2 or total_length != len(data):
-        raise ValueError(f'Invalid GLB spacecraft model: {SHIP_MODEL}')
-
-    json_length, json_type = struct.unpack_from('<II', data, 12)
-    if json_type != 0x4E4F534A:
-        raise ValueError(f'Missing GLB JSON chunk: {SHIP_MODEL}')
-    document = json.loads(data[20:20 + json_length])
-    binary_header = 20 + json_length
-    binary_length, binary_type = struct.unpack_from('<II', data, binary_header)
-    if binary_type != 0x004E4942:
-        raise ValueError(f'Missing GLB binary chunk: {SHIP_MODEL}')
-    binary = bytearray(data[binary_header + 8:binary_header + 8 + binary_length])
-
-    decoded_views = {}
-    filters = {
-        'OCTAHEDRAL': meshoptimizer.decode_filter_oct,
-        'QUATERNION': meshoptimizer.decode_filter_quat,
-        'EXPONENTIAL': meshoptimizer.decode_filter_exp,
-    }
-    for index, view in enumerate(document['bufferViews']):
-        extension = view.get('extensions', {}).get('EXT_meshopt_compression')
-        if extension is None:
-            continue
-        start = extension.get('byteOffset', 0)
-        end = start + extension['byteLength']
-        encoded = bytes(binary[start:end])
-        count = extension['count']
-        stride = extension['byteStride']
-        mode = extension['mode']
-        if mode == 'ATTRIBUTES':
-            decoded = meshoptimizer.decode_vertex_buffer(count, stride, encoded).tobytes()
-            filter_name = extension.get('filter')
-            if filter_name:
-                decoded = filters[filter_name](
-                    np.frombuffer(decoded, dtype=np.uint8), count, stride).tobytes()
-        elif mode in ('TRIANGLES', 'INDICES'):
-            decoder = (meshoptimizer.decode_index_buffer if mode == 'TRIANGLES'
-                       else meshoptimizer.decode_index_sequence)
-            indices = decoder(count, stride, encoded)
-            if stride == 2:
-                # The Python binding packs decoded 16-bit indices in a uint32 array.
-                indices = indices.view(np.uint16)[:count]
-            decoded = indices.astype('<u2' if stride == 2 else '<u4').tobytes()
-        else:
-            raise ValueError(f'Unsupported Meshopt mode {mode!r} in {SHIP_MODEL}')
-        decoded_views[index] = decoded
-
-    component_types = {
-        5120: np.dtype('i1'), 5121: np.dtype('u1'),
-        5122: np.dtype('<i2'), 5123: np.dtype('<u2'),
-    }
-    component_count = {'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-    for accessor in document['accessors']:
-        component_type = accessor['componentType']
-        if component_type not in component_types or accessor['type'] not in component_count:
-            continue
-        view_index = accessor['bufferView']
-        view = document['bufferViews'][view_index]
-        raw = decoded_views.get(view_index)
-        if raw is None:
-            if view.get('buffer', 0) != 0:
-                raise ValueError(f'Unsupported uncompressed GLB buffer in {SHIP_MODEL}')
-            offset = view.get('byteOffset', 0)
-            raw = bytes(binary[offset:offset + view['byteLength']])
-
-        dtype = component_types[component_type]
-        components = component_count[accessor['type']]
-        stride = view.get('byteStride', dtype.itemsize * components)
-        values = np.ndarray(
-            (accessor['count'], components), dtype=dtype, buffer=raw,
-            offset=accessor.get('byteOffset', 0),
-            strides=(stride, dtype.itemsize),
-        ).astype(np.float32)
-        if accessor.get('normalized'):
-            if component_type in (5120, 5122):
-                values = np.maximum(values / (2 ** (dtype.itemsize * 8 - 1) - 1), -1.0)
-            else:
-                values /= 2 ** (dtype.itemsize * 8) - 1
-
-        values = np.ascontiguousarray(values, dtype='<f4')
-        binary.extend(b'\0' * (-len(binary) % 4))
-        document['bufferViews'].append({
-            'buffer': 0, 'byteOffset': len(binary), 'byteLength': values.nbytes,
-        })
-        accessor['bufferView'] = len(document['bufferViews']) - 1
-        accessor.pop('byteOffset', None)
-        accessor['componentType'] = 5126
-        accessor.pop('normalized', None)
-        if 'min' in accessor:
-            accessor['min'] = values.min(axis=0).tolist()
-        if 'max' in accessor:
-            accessor['max'] = values.max(axis=0).tolist()
-        binary.extend(values.tobytes())
-
-    for index, decoded in decoded_views.items():
-        view = document['bufferViews'][index]
-        binary.extend(b'\0' * (-len(binary) % 4))
-        view.update(buffer=0, byteOffset=len(binary), byteLength=len(decoded))
-        view.pop('extensions', None)
-        binary.extend(decoded)
-
-    document['buffers'] = [{'byteLength': len(binary)}]
-    document.pop('images', None)
-    document.pop('textures', None)
-    document.pop('materials', None)
-    for mesh in document.get('meshes', []):
-        for primitive in mesh.get('primitives', []):
-            primitive.pop('material', None)
-    unsupported = {'EXT_meshopt_compression', 'EXT_texture_webp',
-                   'KHR_mesh_quantization', 'KHR_materials_specular'}
-    document['extensionsUsed'] = [
-        extension for extension in document.get('extensionsUsed', [])
-        if extension not in unsupported
-    ]
-    document['extensionsRequired'] = [
-        extension for extension in document.get('extensionsRequired', [])
-        if extension not in unsupported
-    ]
-
-    json_chunk = json.dumps(document, separators=(',', ':')).encode()
-    json_chunk += b' ' * (-len(json_chunk) % 4)
-    binary.extend(b'\0' * (-len(binary) % 4))
-    glb = struct.pack(
-        '<III', magic, version, 12 + 8 + len(json_chunk) + 8 + len(binary))
-    glb += struct.pack('<II', len(json_chunk), 0x4E4F534A) + json_chunk
-    glb += struct.pack('<II', len(binary), 0x004E4942) + binary
-    with tempfile.TemporaryDirectory(prefix='moon-viewer-ship-') as temporary:
-        decoded_path = Path(temporary) / 'space-shuttle-d.glb'
-        decoded_path.write_bytes(glb)
-        model = pv.read(decoded_path).combine(merge_points=False)
-    if model.n_points == 0:
-        raise ValueError(f'No geometry in spacecraft model: {SHIP_MODEL}')
-    if 'NORMAL' in model.point_data:
-        model.point_data['Normals'] = model.point_data['NORMAL']
-    return model, np.array(model.center)
-
-
-def _ship_transform(position, right, view_up, forward, center):
+def _ship_transform(position, right, view_up, forward, center, part_position):
     """Transform the model's local axes and units into the lunar world."""
     matrix = vtkMatrix4x4()
     axes = (forward, -right, view_up)
@@ -192,8 +35,9 @@ def _ship_transform(position, right, view_up, forward, center):
         for row in range(3):
             matrix.SetElement(row, column, float(axis[row]) * SHIP_SCALE)
 
-    translation = position - SHIP_SCALE * sum(
-        (axis * center[i] for i, axis in enumerate(axes)), np.zeros(3))
+    local_origin = np.asarray(part_position) - center
+    translation = position + SHIP_SCALE * sum(
+        (axis * local_origin[i] for i, axis in enumerate(axes)), np.zeros(3))
     for row in range(3):
         matrix.SetElement(row, 3, float(translation[row]))
     return matrix
@@ -209,12 +53,17 @@ def fly(dem, lat=0.0, lon=0.0, star_catalog=None, altitude=INITIAL_ALTITUDE,
                    lighting='none')
     p.set_background('#000000')
 
-    ship_mesh, ship_center = _load_ship_model()
-    ship_actor = p.add_mesh(
-        ship_mesh, color='#c7c3b4', smooth_shading=True,
-        ambient=0.28, diffuse=0.72, specular=0.2, show_scalar_bar=False,
-        name='space_shuttle_d', reset_camera=False)
-    engine_effects = EngineEffects(p, ship_center, SHIP_SCALE, ENGINE_NOZZLES)
+    ship_design = load_ship_design()
+    ship_parts, ship_center, main_nozzles, rcs_nozzles = build_ship(ship_design)
+    ship_actors = [
+        p.add_mesh(
+            mesh, color=color, smooth_shading=True,
+            ambient=0.28, diffuse=0.72, specular=0.2, show_scalar_bar=False,
+            name=f'ship_part_{index}', reset_camera=False)
+        for index, (mesh, _part_position, color) in enumerate(ship_parts)
+    ]
+    engine_effects = EngineEffects(
+        p, ship_center, SHIP_SCALE, main_nozzles, rcs_nozzles)
 
     lo, hi = np.percentile(dem, [1, 99])
 
@@ -273,10 +122,10 @@ def fly(dem, lat=0.0, lon=0.0, star_catalog=None, altitude=INITIAL_ALTITUDE,
         cam.SetFocalPoint(*pos)
         cam.SetViewUp(*view_up)
         cam.SetClippingRange(NEAR, max(R_STARS * 1.2, np.linalg.norm(pos) + 2 * R_MOON))
-        ship_transform = _ship_transform(
-            pos, right, view_up, forward, ship_center)
-        ship_actor.SetUserMatrix(ship_transform)
-        return forward, right, view_up, ship_transform
+        for actor, (_mesh, part_position, _color) in zip(ship_actors, ship_parts):
+            actor.SetUserMatrix(_ship_transform(
+                pos, right, view_up, forward, ship_center, part_position))
+        return forward, right, view_up
 
     detail = {'actor': None, 'center': None, 'half': None, 'level': None,
               'region': None, 'annotations': None}
@@ -448,7 +297,7 @@ def fly(dem, lat=0.0, lon=0.0, star_catalog=None, altitude=INITIAL_ALTITUDE,
         ship_velocity = ((state['position'] - previous_position) / dt
                          if dt > 0.0 else np.zeros(3))
         update_detail()
-        forward, right, view_up, ship_transform = place_camera()
+        forward, right, view_up = place_camera()
         throttle = 1.0 if multiplier > 1.0 else 0.72
         engine_effects.update(
             dt, state['position'], right, view_up, forward, ship_velocity,

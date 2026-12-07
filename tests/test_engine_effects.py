@@ -4,6 +4,7 @@ import numpy as np
 from vtkmodules.vtkRenderingCore import vtkRenderer
 
 from engine_effects import EngineEffects
+from ship_workshop import RCS_DIRECTIONS
 
 
 class _Plotter:
@@ -20,8 +21,14 @@ class EngineEffectsTests(unittest.TestCase):
             (-515.0, -2.7, -11.8),
             (-516.7, 92.9, 74.5),
         )
+        self.rcs_nozzles = [
+            (action, (index, 0.0, 0.0), RCS_DIRECTIONS[action])
+            for action in RCS_DIRECTIONS
+            for index in range(2)
+        ]
         self.effects = EngineEffects(
-            self.plotter, np.zeros(3), 0.0000254, self.nozzles)
+            self.plotter, np.zeros(3), 0.0000254, self.nozzles,
+            self.rcs_nozzles)
         self.position = np.array((1737.4, 0.0, 0.0))
         self.forward = np.array((1.0, 0.0, 0.0))
         self.right = np.array((0.0, 1.0, 0.0))
